@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "weight-space-multiverse"
+name = "shake-its-brain"
 version = "0.1.0"
 description = "Four universes from one language model: seeded noise on the normalization weights, greedy decoding."
 readme = "README.md"

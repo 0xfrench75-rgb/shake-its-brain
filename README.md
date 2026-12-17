@@ -1,4 +1,6 @@
-# Weight-Space Multiverse
+# Shake Its Brain
+
+A Weight-Space Multiverse experiment.
 
 One small language model, four "universes". Each universe is the same model with a tiny,
 seeded nudge added to its normalization-layer weights, which are under 0.01% of all
@@ -21,8 +23,8 @@ noise with greedy decoding recovers most of the variety of token sampling.
 Needs Python 3.10 or newer. On a Mac with Apple silicon it runs on the GPU (MPS); otherwise CPU.
 
 ```bash
-git clone https://github.com/0xfrench75-rgb/weight-space-multiverse.git
-cd weight-space-multiverse
+git clone https://github.com/0xfrench75-rgb/shake-its-brain.git
+cd shake-its-brain
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[test]"
 python -m multiverse.sweep --question "Should I quit my job?" --repeat-check
