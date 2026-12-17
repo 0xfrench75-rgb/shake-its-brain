@@ -82,6 +82,7 @@ def main(argv=None) -> int:
     print(f"Loading {args.model} on {device} ({args.dtype}) ...", file=sys.stderr)
     tokenizer = AutoTokenizer.from_pretrained(args.model)
     model = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype).to(device).eval()
+    print(f"Loaded as {type(model).__name__}", file=sys.stderr)
     norm_n, total_n = count_parameters(model)
     print(f"Norm weights: {norm_n:,} of {total_n:,} parameters ({100 * norm_n / total_n:.4f}%)", file=sys.stderr)
 

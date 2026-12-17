@@ -1,0 +1,50 @@
+name: sweep
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Hugging Face model id
+        default: Qwen/Qwen3.5-2B
+      question:
+        description: Question asked in every universe
+        default: Should I quit my job?
+      sigmas:
+        description: Noise sizes, space separated
+        default: "0 0.001 0.002 0.005 0.01 0.02 0.05 0.1 0.2"
+      max_new_tokens:
+        description: Answer length
+        default: "60"
+permissions:
+  contents: write
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e .
+      - name: Run the sweep on CPU
+        env:
+          MODEL: ${{ inputs.model }}
+          QUESTION: ${{ inputs.question }}
+          SIGMAS: ${{ inputs.sigmas }}
+          TOKENS: ${{ inputs.max_new_tokens }}
+        run: |
+          python -m multiverse.sweep --device cpu --model "$MODEL" --question "$QUESTION" \
+            --sigmas $SIGMAS --max-new-tokens "$TOKENS" --repeat-check --out sweeps
+          cat sweeps/*.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sweep-results
+          path: sweeps/
+      - name: Commit the results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898+github-actions[bot]@users.noreply.github.com"
+          git add sweeps/
+          git commit -m "Sweep results: $(ls sweeps/*.md | head -1 | xargs basename)"
+          git push
