@@ -119,6 +119,20 @@ Each mode runs in its own process: loading the model only (the yardstick), `batc
 against one loaded model; the plan's bar is batched under 1.1x. The **bench** workflow runs
 it on GitHub's CPU runners for pull requests that change the universe code.
 
+First run, Qwen3.5-2B in bfloat16 on a GitHub CPU runner, 4 universes at sigma 0.1, 32 new
+tokens each (Dec 18):
+
+| mode | tokens/s, all universes | peak memory | vs one model |
+| --- | --- | --- | --- |
+| one model (load + one forward pass) | - | 4,250 MiB | 1.00x |
+| batched | 2.1 | 4,307 MiB | **1.01x** |
+| copies, one at a time | 1.3 | 7,807 MiB | 1.84x |
+| copies, all four kept loaded (estimate) | - | 15,018 MiB | 3.53x |
+
+Batched meets the plan's memory bar with room to spare and decodes 1.7x as fast as copies.
+Speed on shared runners varies a lot between runs (an earlier run of the same code gave
+15.3 vs 6.5 tokens/s, 2.3x), so read the speed ratio, not the absolute numbers.
+
 ## Universe Codes
 
 Every universe has a short code that rebuilds it exactly, for sharing and for the browser
@@ -138,8 +152,8 @@ that catches any single mistyped character.
 
 1. Text proof: four seeds, one question, a noise sweep. **Done** (results above).
 2. One batch of four with per-row norm weights. **Built:** the default `batched` mode, tested
-   token for token against separate copies. Benchmark ready (`multiverse.bench`), first numbers
-   come from the **bench** workflow.
+   token for token against separate copies. **Done:** 1.01x the memory of one model, 1.7x as
+   fast as copies (numbers above).
 3. Shake calibration on 30 prompts. **Tools ready**, waiting for a run.
 4. Browser mirror: four shader panels, streamed text, the Shake slider, Universe Codes in the URL.
    Universe Codes are done (`multiverse.codes`).

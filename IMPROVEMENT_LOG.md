@@ -39,8 +39,14 @@ Done:
   round trips, every single-character typo rejected, loose typing (case, dashes, O/0, l/1).
 - README: milestone 2 and Universe Codes sections, roadmap status.
 
-Not run: the calibration and the benchmark on the real model (no model download here; the
-bench runs in this PR's checks, the calibration needs the workflow on `main`).
+- **Benchmark result (bench workflow, Qwen3.5-2B bf16, CPU runner).** Batched peak 1.01x one
+  model, copies 1.84x (3.53x if all four were kept loaded); batched 1.7x as fast. The first
+  run had the yardstick wrong: loading alone memory-maps the weights, so "one model" read
+  1,646 MiB for 3,589 MiB of weights and batched looked like 2.65x. The yardstick now runs one
+  forward pass first. Runner speed varied ~7x between the two runs; the ratio is what to
+  read.
+
+Not run: the calibration (needs the workflow on `main`).
 
 ## Next (in order)
 
@@ -48,8 +54,9 @@ bench runs in this PR's checks, the calibration needs the workflow on `main`).
    band, the slider top and the yes/no split in the README. If the split stays near 0% at
    readable sizes, try the plan's fallbacks: a one-word verdict first, or pre-scan seeds
    that disagree.
-2. **Record the milestone 2 numbers** from the bench run in the README. If batched misses
-   1.1x, look at the stacked norm weights and the per-row loop in `universe_batch`.
+2. **Batched speed.** `universe_batch` runs each norm layer once per universe in a Python
+   loop; one broadcast multiply with the stacked weights could make batched decoding
+   faster. Check with the bench workflow.
 3. **Milestone 4 start.** A small WebSocket server that streams the four universes' tokens,
    and a static page with four panels, the Shake slider and the Universe Code of each panel
    (text only, shaders later).
