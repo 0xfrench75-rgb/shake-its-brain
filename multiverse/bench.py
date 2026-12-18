@@ -6,7 +6,9 @@
 Each measurement runs in its own Python process, so the peak memory of one mode can't
 leak into another:
 
-* ``load``    loads the model and stops: the memory of one model, the yardstick.
+* ``load``    loads the model and runs one forward pass over the prompt: the memory of
+              one model in use, the yardstick. (Loading alone isn't enough: the weights
+              are memory-mapped, and pages nobody has read yet don't count as resident.)
 * ``batched`` one model, one batch row per universe (``universes.universe_batch``).
 * ``copies``  one deep copy per universe, made and freed one at a time
               (``generate_universes(mode="copies")``), so its peak is about two models.
@@ -69,18 +71,21 @@ def run_single(args) -> dict:
         torch.cuda.reset_peak_memory_stats()
     model = AutoModelForCausalLM.from_pretrained(args.model, dtype=getattr(torch, args.dtype)).to(device).eval()
     result = dict(mode=args.single, device=device, dtype=args.dtype, param_mb=round(param_mb(model), 1))
-    if args.single != "load":
-        if args.token_ids:
-            ids = torch.tensor([[int(t) for t in args.token_ids.split(",")]])
-            eos = pad = None
-        else:
-            from transformers import AutoTokenizer
+    if args.token_ids:
+        ids = torch.tensor([[int(t) for t in args.token_ids.split(",")]])
+        eos = pad = None
+    else:
+        from transformers import AutoTokenizer
 
-            tok = AutoTokenizer.from_pretrained(args.model)
-            ids = build_prompt(tok, args.question, None)
-            eos = model.generation_config.eos_token_id
-            pad = tok.pad_token_id
-        ids = ids.to(device)
+        tok = AutoTokenizer.from_pretrained(args.model)
+        ids = build_prompt(tok, args.question, None)
+        eos = model.generation_config.eos_token_id
+        pad = tok.pad_token_id
+    ids = ids.to(device)
+    if args.single == "load":
+        with torch.no_grad():
+            model(ids)  # touches every weight once
+    else:
         # A short warm-up so one-time setup isn't counted as decoding time.
         measure(model, ids, args.seeds, args.sigma, args.single, 2, eos, pad)
         tokens, secs = measure(model, ids, args.seeds, args.sigma, args.single, args.max_new_tokens, eos, pad)
