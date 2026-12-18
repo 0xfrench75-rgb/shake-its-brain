@@ -210,3 +210,35 @@ def mean_nll(model: nn.Module, prompt_ids: torch.Tensor, answer_ids: list[int]) 
     logp = torch.log_softmax(logits, dim=-1)
     picked = logp.gather(1, ans[0].unsqueeze(1)).squeeze(1)
     return float(-picked.mean())
+
+
+@torch.no_grad()
+def answer_nlls(
+    model: nn.Module, prompt_ids: torch.Tensor, answers: Sequence[list[int]], pad_token_id: int = 0
+) -> list[float]:
+    """``mean_nll`` for several answers to one prompt, scored in a single padded batch.
+
+    Answers are right-padded, so every answer's tokens sit at the same positions they would
+    alone; padding is masked out and never scored. Empty answers score NaN.
+    """
+    scores = [float("nan")] * len(answers)
+    live = [i for i, a in enumerate(answers) if a]
+    if not live:
+        return scores
+    plen = prompt_ids.shape[1]
+    longest = max(len(answers[i]) for i in live)
+    ids = torch.full((len(live), plen + longest), pad_token_id, dtype=prompt_ids.dtype, device=prompt_ids.device)
+    mask = torch.zeros_like(ids)
+    for row, i in enumerate(live):
+        a = torch.tensor(answers[i], dtype=prompt_ids.dtype, device=prompt_ids.device)
+        ids[row, :plen] = prompt_ids[0]
+        ids[row, plen : plen + len(a)] = a
+        mask[row, : plen + len(a)] = 1
+    logits = model(ids, attention_mask=mask).logits[:, plen - 1 : -1].float()
+    logp = torch.log_softmax(logits, dim=-1)
+    targets = ids[:, plen:]
+    picked = logp.gather(2, targets.unsqueeze(2)).squeeze(2)
+    valid = mask[:, plen:].bool()
+    for row, i in enumerate(live):
+        scores[i] = float(-picked[row][valid[row]].mean())
+    return scores
