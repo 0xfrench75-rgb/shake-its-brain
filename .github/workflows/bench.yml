@@ -1,0 +1,40 @@
+name: bench
+# Milestone 2 numbers: tokens per second and peak memory, batched vs copies, on CPU.
+# Runs on pull requests that change the universe code or the benchmark, and by hand.
+on:
+  pull_request:
+    paths:
+      - multiverse/universes.py
+      - multiverse/bench.py
+      - .github/workflows/bench.yml
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Hugging Face model id
+        default: Qwen/Qwen3.5-2B
+      max_new_tokens:
+        description: New tokens per universe
+        default: "32"
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e .
+      - name: Benchmark
+        env:
+          MODEL: ${{ inputs.model || 'Qwen/Qwen3.5-2B' }}
+          TOKENS: ${{ inputs.max_new_tokens || '32' }}
+        run: python -m multiverse.bench --model "$MODEL" --max-new-tokens "$TOKENS" --out bench.md
+      - run: cat bench.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench
+          path: bench.md

@@ -24,16 +24,33 @@ Done:
 Not run: the calibration itself (this workspace can't download model weights; it runs on
 Actions once the workflow is on `main`).
 
+## 2026-12-18, round 2
+
+Done:
+- **Milestone 2 benchmark.** `multiverse/bench.py` measures tokens per second and peak memory
+  for `batched` and `copies`, each in its own process, against a process that only loads
+  the model. It also estimates the memory of keeping all copies loaded. bfloat16 by default
+  (four float32 copies of a 2B model don't fit a 16 GB runner). New **bench** workflow runs
+  it on pull requests that change `universes.py` or `bench.py`. Tests: report math, and an
+  end-to-end run on a tiny saved Qwen3 (needs torch, runs in CI).
+- **Universe Codes.** `multiverse/codes.py`: 1-bit version, 8-bit model tag, 4-bit noise
+  bucket (16 sizes, all calibration sizes included), 32-bit seed, in nine Crockford base32
+  characters plus a Luhn mod 32 check character, e.g. `UNI-F4R00-00037`. Tests: 500 random
+  round trips, every single-character typo rejected, loose typing (case, dashes, O/0, l/1).
+- README: milestone 2 and Universe Codes sections, roadmap status.
+
+Not run: the calibration and the benchmark on the real model (no model download here; the
+bench runs in this PR's checks, the calibration needs the workflow on `main`).
+
 ## Next (in order)
 
-1. **Run the calibration** (Actions → calibrate) and record the band, the slider top and
-   the yes/no split in the README. If the split stays near 0% at readable sizes, try the
-   plan's fallbacks: a one-word verdict first, or pre-scan seeds that disagree.
-2. **Milestone 2 numbers.** Add a `--bench` flag (or `multiverse/bench.py`) that times
-   tokens per second and peak memory for `batched` vs `copies` at 4 universes; the plan's
-   bar is memory under 1.1× one model.
-3. **Universe Codes.** Encode model id, noise bucket and a 32-bit seed as a short base32
-   string (e.g. `UNI-7K3Q-MX`) with a round-trip test; needed by milestone 4.
-4. **Milestone 4 start.** A small WebSocket server that streams the four universes' tokens,
-   and a static page with four panels and the Shake slider (text only, shaders later).
-5. Maybe: make `sweep.py` reuse `answer_nlls` so its fluency column costs one pass.
+1. **Run the calibration** once this branch is on `main` (Actions → calibrate) and record the
+   band, the slider top and the yes/no split in the README. If the split stays near 0% at
+   readable sizes, try the plan's fallbacks: a one-word verdict first, or pre-scan seeds
+   that disagree.
+2. **Record the milestone 2 numbers** from the bench run in the README. If batched misses
+   1.1x, look at the stacked norm weights and the per-row loop in `universe_batch`.
+3. **Milestone 4 start.** A small WebSocket server that streams the four universes' tokens,
+   and a static page with four panels, the Shake slider and the Universe Code of each panel
+   (text only, shaders later).
+4. Maybe: make `sweep.py` reuse `answer_nlls` so its fluency column costs one pass.
