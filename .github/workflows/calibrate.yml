@@ -1,0 +1,88 @@
+name: calibrate
+# Milestone 3: 30 prompts x 8 seeds, one CPU job per noise size, merged into one report.
+# Free on a public repo. Start it from the Actions tab (the workflow has to be on the
+# default branch to show up there).
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Hugging Face model id
+        default: Qwen/Qwen3.5-2B
+      sigmas:
+        description: Noise sizes, space separated (one job each; keep 0 in the list, it is the baseline)
+        default: "0 0.02 0.05 0.08 0.1 0.15 0.2 0.3"
+      limit:
+        description: Number of prompts (0 = all 30)
+        default: "0"
+      max_new_tokens:
+        description: Answer length in tokens
+        default: "40"
+permissions:
+  contents: write
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      sigmas: ${{ steps.m.outputs.sigmas }}
+    steps:
+      - id: m
+        env:
+          SIGMAS: ${{ inputs.sigmas }}
+        run: |
+          echo "sigmas=$(python3 -c 'import json,os; print(json.dumps([str(float(s)) for s in os.environ["SIGMAS"].split()]))')" >> "$GITHUB_OUTPUT"
+  run:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        sigma: ${{ fromJSON(needs.plan.outputs.sigmas) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e .
+      - name: Generate and score
+        env:
+          MODEL: ${{ inputs.model }}
+          SIGMA: ${{ matrix.sigma }}
+          LIMIT: ${{ inputs.limit }}
+          TOKENS: ${{ inputs.max_new_tokens }}
+        run: |
+          python -m multiverse.calibrate run --device cpu --model "$MODEL" --sigmas "$SIGMA" \
+            --limit "$LIMIT" --max-new-tokens "$TOKENS" --no-summary --out part
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ strategy.job-index }}
+          path: part/*.jsonl
+  summarize:
+    needs: run
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: part-*
+          merge-multiple: true
+          path: parts
+      - name: Merge into one report
+        run: |
+          dir="calibrations/$(date -u +%Y%m%d-%H%M%S)"
+          mkdir -p "$dir"
+          cp parts/*.jsonl "$dir/"
+          python -m multiverse.calibrate summarize "$dir"/*.jsonl --out "$dir"
+          cat "$dir/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit the results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898+github-actions[bot]@users.noreply.github.com"
+          git add calibrations/
+          git commit -m "Calibration results: $(ls -d calibrations/*/ | tail -1)"
+          git push

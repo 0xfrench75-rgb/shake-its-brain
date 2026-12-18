@@ -7,7 +7,7 @@ seeded nudge added to its normalization-layer weights, which are under 0.01% of 
 parameters. Decoding is greedy with no temperature, so every difference between the four
 answers comes from the weights, and a universe is fully described by its seed.
 
-This repo is milestone 1 of the build: a text-only test that asks four seeds the same
+This repo started as milestone 1 of the build: a text-only test that asks four seeds the same
 question and sweeps the noise size, to find the band where the universes disagree but still
 make sense. The idea follows arXiv 2612.27227 (Dec 2026), which reports that norm-only weight
 noise with greedy decoding recovers most of the variety of token sampling.
@@ -65,6 +65,58 @@ The band you want is the smallest sigma with 3 or 4 distinct answers, up to the 
 before the NLL jumps. Below the table, every answer is printed per sigma, so read those too:
 the number only flags gibberish, it can't tell you whether the four takes are interesting.
 
+## Results so far
+
+Two CPU sweeps on GitHub Actions (Qwen3.5-2B, float32, one question, 4 seeds; full answers
+in [`sweeps/`](sweeps/)):
+
+| sigma | what happened |
+| --- | --- |
+| 0 to 0.005 | all four identical |
+| 0.01 to 0.02 | answers start to split, openings still near-identical |
+| 0.05 to 0.1 | four different, fluent answers (worst NLL 0.76 and 0.72, vs 0.67 at zero) |
+| 0.2 | still readable, first awkward phrase (NLL up to 1.11) |
+| 0.3 | breaks: one universe switches to Chinese (NLL 3.28) |
+| 0.5 and up | broken English, then gibberish |
+
+So the readable-but-different band is about **0.05 to 0.2**, with 0.1 a good default.
+Both repeat checks (at 0.001 and 0.3) gave identical tokens. All four universes leaned the same way on the
+question ("only quit if..."), which is why milestone 3 measures stance on yes/no questions.
+
+## Milestone 3: calibrate the Shake slider
+
+One question is not enough to set a slider. `multiverse.calibrate` asks 30 prompts (15
+yes/no, 15 open) in 8 universes at each noise size and scores the answers:
+
+- **distinct:** how many of the 8 answers differ;
+- **difference:** token edit distance between two universes' answers, 0 to 1;
+- **gibberish:** share of answers the unshaken model finds much less fluent than its own
+  answer to the same prompt (NLL more than 1.0 higher);
+- **yes/no split:** share of yes/no prompts where readable universes answered both yes and no.
+
+It ends with a suggested slider range: the first noise size where the universes clearly
+differ, and the last one under 10% gibberish.
+
+```bash
+python -m multiverse.calibrate run                      # everything, one machine
+python -m multiverse.calibrate run --limit 6 --sigmas 0 0.1 0.2 --model Qwen/Qwen3-0.6B   # quick try
+```
+
+The full run is 1,920 answers, a few hours on a laptop CPU. The **calibrate** workflow in
+GitHub Actions runs each noise size as its own job in parallel and commits the merged
+report to `calibrations/`; start it from the Actions tab. Split runs can be merged by hand
+with `python -m multiverse.calibrate summarize part*/*.jsonl`.
+
+## Roadmap
+
+1. Text proof: four seeds, one question, a noise sweep. **Done** (results above).
+2. One batch of four with per-row norm weights. **Built:** the default `batched` mode, tested
+   token for token against separate copies. Speed and memory not measured yet.
+3. Shake calibration on 30 prompts. **Tools ready**, waiting for a run.
+4. Browser mirror: four shader panels, streamed text, the Shake slider, Universe Codes in the URL.
+5. Voice: speech in, a different voice per universe, barge-in.
+6. Banter rounds and the demo clip.
+
 ## How the noise works
 
 - Every module whose class name contains `Norm` and that has a `weight` gets noise: the
@@ -86,7 +138,9 @@ pytest
 
 The tests build tiny, randomly initialized Qwen3, Qwen3-Next and Qwen3.5 models, so they need
 no download. They cover zero-noise agreement, seed determinism, batched-versus-copies
-equality, that the model is restored afterwards, and an end-to-end sweep run.
+equality, that the model is restored afterwards, end-to-end sweep and calibration runs, the
+batched fluency scorer against the one-at-a-time one, and the calibration scores on
+hand-made answers.
 
 ## License
 
